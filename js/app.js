@@ -1,0 +1,106 @@
+const $=(s,r=document)=>r.querySelector(s);
+const money=n=>"R"+n.toFixed(2);
+let cart=JSON.parse(localStorage.getItem("fd_cart")||"{}");
+const f={q:"",cat:"All",max:200,sort:"popular",rest:0};
+
+/* ---------- cart ---------- */
+const items=()=>Object.keys(cart).map(id=>({...FOODS.find(x=>x.id==id),qty:cart[id]}));
+const total=()=>items().reduce((s,i)=>s+i.price*i.qty,0);
+const save=()=>{localStorage.setItem("fd_cart",JSON.stringify(cart));drawCart()};
+function add(id){cart[id]=(cart[id]||0)+1;save();toast("Added to cart")}
+function qty(id,d){cart[id]+=d;if(cart[id]<=0)delete cart[id];save()}
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),1500)}
+function drawCart(){
+  const it=items();
+  $("#cartCount").textContent=it.reduce((s,i)=>s+i.qty,0);
+  $("#cartTotal").textContent=money(total());
+  $("#cartList").innerHTML=it.length?it.map(i=>`<div class="line"><div><b>${i.n}</b><div class="muted">${money(i.price)} each</div></div>
+   <div class="qty"><button data-q="${i.id}" data-d="-1" aria-label="Decrease">-</button>${i.qty}<button data-q="${i.id}" data-d="1" aria-label="Increase">+</button></div></div>`).join(""):'<p class="muted">Your cart is empty. Add something tasty from the menu.</p>';
+  if($("#view-checkout").classList.contains("on"))drawSummary();
+}
+function drawSummary(){
+  const it=items();
+  $("#sumBox").innerHTML=it.length?it.map(i=>`<div class="line"><span>${i.qty} x ${i.n}</span><b>${money(i.price*i.qty)}</b></div>`).join("")+`<div class="line"><span>Total</span><b>${money(total())}</b></div>`:'<p class="muted">Nothing to order yet. <a href="#menu"><u>Browse the menu</u></a>.</p>';
+}
+const openCart=o=>{$("#drawer").classList.toggle("open",o);$("#scrim").classList.toggle("show",o)};
+
+/* ---------- renderers ---------- */
+const stars=r=>"★ "+r.toFixed(1);
+const foodCard=x=>`<article class="card"><div class="thumb" aria-hidden="true">${x.e}</div><div class="body"><h3>${x.n}</h3>
+ <div class="muted">${x.c} - ${RESTS.find(r=>r.id==x.r).name}</div><p class="muted">${x.d}</p>
+ <div class="row" style="margin-top:auto"><span class="price">${money(x.price)}</span><button class="btn sm" data-add="${x.id}">Add to cart</button></div></div></article>`;
+function renderRests(){
+  const q=$("#restSearch").value.toLowerCase();
+  const list=RESTS.filter(r=>r.name.toLowerCase().includes(q));
+  $("#restGrid").innerHTML=list.length?list.map(r=>`<article class="card"><div class="thumb">${r.e}</div><div class="body"><h3>${r.name}</h3>
+   <div class="muted">${r.cuisine} - ${stars(r.rating)} - ${r.time}</div>
+   <div class="row" style="margin-top:auto"><span class="tag ${r.open?"ok":"off"}">${r.open?"Open":"Closed"}</span><button class="btn sm ghost" data-rest="${r.id}">View menu</button></div></div></article>`).join(""):'<p class="muted">No restaurants match that name.</p>';
+}
+function renderHome(){
+  $("#homeCats").innerHTML=CATS.map(c=>`<button class="chip" data-cat="${c.n}">${c.e} ${c.n}</button>`).join("");
+  $("#featGrid").innerHTML=[...FOODS].sort((a,b)=>b.pop-a.pop).slice(0,4).map(foodCard).join("");
+  renderRests();
+}
+function renderMenu(){
+  let l=FOODS.filter(x=>x.n.toLowerCase().includes(f.q.toLowerCase())&&(f.cat=="All"||x.c==f.cat)&&x.price<=f.max&&(!f.rest||x.r==f.rest));
+  l.sort((a,b)=>f.sort=="rating"?b.rating-a.rating:f.sort=="low"?a.price-b.price:b.pop-a.pop);
+  $("#foodGrid").innerHTML=l.length?l.map(foodCard).join(""):'<p class="muted">No food matches your filters. Try a higher price or another category.</p>';
+  $("#restFilter").innerHTML=f.rest?`Showing ${RESTS.find(r=>r.id==f.rest).name} only. <a href="#menu" data-rest="0"><u>Show all restaurants</u></a>`:"";
+  $("#cat").value=f.cat;
+}
+
+/* ---------- router ---------- */
+function route(){
+  const h=(location.hash.slice(1)||"home");
+  const v=["home","menu","checkout","order"].includes(h)?h:"home";
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id=="view-"+v));
+  document.querySelectorAll("[data-nav]").forEach(a=>a.classList.toggle("on",a.dataset.nav==v));
+  if(v=="menu")renderMenu();
+  if(v=="checkout")drawSummary();
+  if(v=="order")renderOrder();
+  openCart(false);scrollTo(0,0);
+}
+function renderOrder(){
+  const o=JSON.parse(localStorage.getItem("fd_order")||"null");
+  $("#orderBox").innerHTML=!o?'<p>No recent order. <a href="#menu"><u>Start an order</u></a>.</p>':
+  `<div class="ok-msg">Order confirmed. Thank you, ${o.name}! Your food is on its way.</div>
+  <div class="two"><div class="box"><h3>Items</h3>${o.items.map(i=>`<div class="line"><span>${i.qty} x ${i.n}</span><b>${money(i.price*i.qty)}</b></div>`).join("")}
+  <div class="line"><b>Total</b><b>${money(o.total)}</b></div></div>
+  <div class="box"><h3>Your details</h3><p>${o.name}</p><p>${o.phone}</p><p>${o.addr}</p>${o.note?`<p class="muted">Note: ${o.note}</p>`:""}<p class="muted">Order #${o.id}</p></div></div>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-add],[data-q],[data-rest],[data-cat],[data-scroll]");if(!t)return;
+  if(t.dataset.add)add(+t.dataset.add);
+  else if(t.dataset.q)qty(+t.dataset.q,+t.dataset.d);
+  else if(t.dataset.rest!==undefined){f.rest=+t.dataset.rest;if(location.hash=="#menu")renderMenu();else location.hash="menu"}
+  else if(t.dataset.cat){f.cat=t.dataset.cat;location.hash="menu";renderMenu()}
+  else if(t.dataset.scroll){setTimeout(()=>document.getElementById(t.dataset.scroll).scrollIntoView({behavior:"smooth"}),50)}
+});
+$("#cartBtn").onclick=()=>openCart(true);$("#closeCart").onclick=()=>openCart(false);$("#scrim").onclick=()=>openCart(false);
+$("#clearBtn").onclick=()=>{cart={};save()};
+$("#goCheckout").onclick=()=>openCart(false);
+$("#restSearch").oninput=renderRests;
+$("#cat").innerHTML='<option>All</option>'+CATS.map(c=>`<option>${c.n}</option>`).join("");
+$("#q").oninput=e=>{f.q=e.target.value;renderMenu()};
+$("#cat").onchange=e=>{f.cat=e.target.value;renderMenu()};
+$("#max").oninput=e=>{f.max=+e.target.value;$("#maxLbl").textContent="R"+f.max;renderMenu()};
+$("#sort").onchange=e=>{f.sort=e.target.value;renderMenu()};
+
+/* ---------- order form + validation ---------- */
+$("#orderForm").onsubmit=e=>{
+  e.preventDefault();
+  const v={name:$("#name").value.trim(),phone:$("#phone").value.trim(),addr:$("#addr").value.trim(),note:$("#note").value.trim()};
+  const err={};
+  if(v.name.length<2)err.name="Enter your full name.";
+  if(!/^[0-9+\s()-]{9,15}$/.test(v.phone))err.phone="Enter a valid phone number (9-15 digits).";
+  if(v.addr.length<8)err.addr="Enter your full delivery address.";
+  document.querySelectorAll("[data-e]").forEach(d=>d.textContent=err[d.dataset.e]||"");
+  if(!items().length)return toast("Your cart is empty");
+  if(Object.keys(err).length)return;
+  localStorage.setItem("fd_order",JSON.stringify({...v,items:items(),total:total(),id:Date.now().toString().slice(-6)}));
+  cart={};save();e.target.reset();location.hash="order";
+};
+addEventListener("hashchange",route);
+renderHome();drawCart();route();
