@@ -29,3 +29,12 @@ const FOODS=[
 {id:16,r:3,n:"Grilled Salmon Plate",c:"Healthy Meals",price:139,pop:69,rating:4.7,e:"🐟",img:"https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=640&q=70",d:"Salmon with roasted vegetables."},
 {id:17,r:3,n:"Fruit Salad Cup",c:"Healthy Meals",price:30,pop:64,rating:4.2,e:"🍓",img:"https://images.unsplash.com/photo-1490474418585-ba9bad8fd0ea?auto=format&fit=crop&w=640&q=70",d:"Seasonal fruit with mint."},
 {id:18,r:3,n:"Veggie Wrap",c:"Healthy Meals",price:55,pop:62,rating:4.1,e:"🥙",img:"https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=640&q=70",d:"Hummus, roasted veg and rocket."}];
+
+// Extras (add-ons). p = price in Rand. EXCAT = default extras per category, FOODEX = override for one dish by id.
+const EX={chips:{n:"Extra chips",p:25},bun:{n:"Extra bun",p:10},patty:{n:"Extra patty",p:30},cheese:{n:"Extra cheese",p:10},bacon:{n:"Bacon",p:15},
+sauce:{n:"Extra sauce",p:6},dip:{n:"Garlic dipping sauce",p:8},chilli:{n:"Chilli sauce",p:5},pepperoni:{n:"Extra pepperoni",p:20},olives:{n:"Olives",p:10},
+scoop:{n:"Extra scoop",p:12},choc:{n:"Chocolate sauce",p:6},sprinkles:{n:"Sprinkles",p:4},cream:{n:"Whipped cream",p:8},
+shot:{n:"Extra espresso shot",p:10},oat:{n:"Oat milk",p:8},avo:{n:"Extra avocado",p:18},protein:{n:"Extra protein",p:30},dressing:{n:"Extra dressing",p:5},seeds:{n:"Seed mix",p:6}};
+const EXCAT={"Pizza":["cheese","pepperoni","olives","dip","chilli"],"Burgers":["chips","bun","patty","cheese","bacon","sauce"],"Fast Food":["chips","sauce","cheese","chilli","dip"],
+"Desserts":["scoop","choc","sprinkles","cream"],"Beverages":["shot","oat","cream"],"Healthy Meals":["avo","protein","dressing","seeds"]};
+const FOODEX={6:["cheese","bacon","sauce","chilli"],12:["cream","choc","sprinkles"],13:[],17:["seeds"]};

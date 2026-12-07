@@ -4,27 +4,32 @@ const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const pic=(src,e,alt)=>`<img src="${src}" alt="${esc(alt)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${e}'}))">`;
 const initials=n=>n.replace(/[^A-Za-z0-9 ]/g,"").split(" ").filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
 const badge=r=>`<span class="badge" style="--bc:${r.color}" title="${esc(r.name)}">${r.logo?`<img src="${r.logo}" alt="${esc(r.name)} logo" onerror="this.replaceWith(document.createTextNode('${initials(r.name)}'))">`:initials(r.name)}</span>`;
-let cart=JSON.parse(localStorage.getItem("fd_cart")||"{}");
+let cart=JSON.parse(localStorage.getItem("fd_cart2")||"{}");
+let extrasAsked=false;
 const f={q:"",cat:"All",max:200,sort:"popular",rest:0};
 
 /* ---------- cart ---------- */
-const items=()=>Object.keys(cart).map(id=>({...FOODS.find(x=>x.id==id),qty:cart[id]}));
-const total=()=>items().reduce((s,i)=>s+i.price*i.qty,0);
-const save=()=>{localStorage.setItem("fd_cart",JSON.stringify(cart));drawCart()};
-function add(id){cart[id]=(cart[id]||0)+1;save();toast("Added to cart")}
-function qty(id,d){cart[id]+=d;if(cart[id]<=0)delete cart[id];save()}
+const extrasFor=f=>(FOODEX[f.id]??EXCAT[f.c]??[]).map(id=>({id,...EX[id]}));
+const mkKey=(id,ex)=>id+(ex.length?"_"+ex.join("+"):"");
+const items=()=>Object.entries(cart).map(([k,l])=>{const food=FOODS.find(x=>x.id==l.id),ex=l.ex.map(i=>EX[i]);
+  return {...food,key:k,qty:l.qty,ex:l.ex,exNames:ex.map(e=>e.n),unit:food.price+ex.reduce((s,e)=>s+e.p,0)}});
+const total=()=>items().reduce((s,i)=>s+i.unit*i.qty,0);
+const save=()=>{localStorage.setItem("fd_cart2",JSON.stringify(cart));drawCart()};
+function add(id,ex=[]){const e=[...ex].sort(),k=mkKey(id,e);cart[k]=cart[k]||{id,ex:e,qty:0};cart[k].qty++;save();toast("Added to cart")}
+function qty(k,d){cart[k].qty+=d;if(cart[k].qty<=0)delete cart[k];save()}
+function setLineExtras(k,ex){const l=cart[k];if(!l)return;const e=[...ex].sort(),nk=mkKey(l.id,e);if(nk==k)return;delete cart[k];cart[nk]=cart[nk]||{id:l.id,ex:e,qty:0};cart[nk].qty+=l.qty}
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),1500)}
 function drawCart(){
   const it=items();
   $("#cartCount").textContent=it.reduce((s,i)=>s+i.qty,0);
   $("#cartTotal").textContent=money(total());
-  $("#cartList").innerHTML=it.length?it.map(i=>`<div class="line"><div><b>${i.n}</b><div class="muted">${money(i.price)} each</div></div>
-   <div class="qty"><button data-q="${i.id}" data-d="-1" aria-label="Decrease">-</button>${i.qty}<button data-q="${i.id}" data-d="1" aria-label="Increase">+</button></div></div>`).join(""):'<p class="muted">Your cart is empty. Add something tasty from the menu.</p>';
+  $("#cartList").innerHTML=it.length?it.map(i=>`<div class="line"><div><b>${i.n}</b>${i.exNames.length?`<div class="muted">+ ${i.exNames.join(", ")}</div>`:""}<div class="muted">${money(i.unit)} each</div></div>
+   <div class="qty"><button data-q="${i.key}" data-d="-1" aria-label="Decrease">-</button>${i.qty}<button data-q="${i.key}" data-d="1" aria-label="Increase">+</button></div></div>`).join(""):'<p class="muted">Your cart is empty. Add something tasty from the menu.</p>';
   if($("#view-checkout").classList.contains("on"))drawSummary();
 }
 function drawSummary(){
   const it=items();
-  $("#sumBox").innerHTML=it.length?it.map(i=>`<div class="line"><span>${i.qty} x ${i.n}</span><b>${money(i.price*i.qty)}</b></div>`).join("")+`<div class="line"><span>Total</span><b>${money(total())}</b></div>`:'<p class="muted">Nothing to order yet. <a href="#menu"><u>Browse the menu</u></a>.</p>';
+  $("#sumBox").innerHTML=it.length?it.map(i=>`<div class="line"><span>${i.qty} x ${i.n}${i.exNames.length?`<div class="muted">+ ${i.exNames.join(", ")}</div>`:""}</span><b>${money(i.unit*i.qty)}</b></div>`).join("")+`<div class="line"><span>Total</span><b>${money(total())}</b></div>`:'<p class="muted">Nothing to order yet. <a href="#menu"><u>Browse the menu</u></a>.</p>';
 }
 const openCart=o=>{$("#drawer").classList.toggle("open",o);$("#scrim").classList.toggle("show",o)};
 
@@ -96,7 +101,7 @@ function renderOrder(){
    <div class="drv" id="trkDrv"><span class="avatar">${initials(dr[0])}</span><div><b>${dr[0]}</b><div class="muted">${dr[1]} - ${dr[2]}</div></div><a class="btn sm ghost" href="tel:+27110000000">Call driver</a></div>
    <p class="muted" id="trkWait">A driver is assigned once your food is ready.</p>
    <p class="muted small">Demo tracking: progress is simulated in your browser.</p></div>
-  <div class="two"><div class="box"><h3>Items</h3>${o.items.map(i=>`<div class="line"><span>${i.qty} x ${esc(i.n)}</span><b>${money(i.price*i.qty)}</b></div>`).join("")}
+  <div class="two"><div class="box"><h3>Items</h3>${o.items.map(i=>`<div class="line"><span>${i.qty} x ${esc(i.n)}${(i.exNames||[]).length?`<div class="muted">+ ${esc(i.exNames.join(", "))}</div>`:""}</span><b>${money((i.unit??i.price)*i.qty)}</b></div>`).join("")}
   <div class="line"><b>Total</b><b>${money(o.total)}</b></div></div>
   <div class="box"><h3>Your details</h3><p>${esc(o.name)}</p><p>${esc(o.phone)}</p><p>${esc(o.addr)}</p>${o.note?`<p class="muted">Note: ${esc(o.note)}</p>`:""}<p class="muted">Order #${esc(o.id)}${o.rest?" - "+esc(o.rest):""}</p>
   <a class="btn sm" style="margin-top:.8rem" href="#menu">Order something else</a></div></div>`;
@@ -119,11 +124,37 @@ function renderOrder(){
   tick();clearInterval(trackTimer);trackTimer=setInterval(tick,500);
 }
 
+/* ---------- extras pop-up ---------- */
+function closeExtras(){const m=$(".mscrim");if(m)m.remove();document.removeEventListener("keydown",escClose)}
+const escClose=e=>{if(e.key=="Escape")closeExtras()};
+function openExtras(groups,o){
+  closeExtras();
+  const m=document.createElement("div");m.className="mscrim";
+  m.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle"><h3 id="mTitle">${esc(o.title)}</h3><p class="muted">${esc(o.sub)}</p>
+  <div class="mgroups">${groups.map((g,gi)=>`<fieldset><legend>${esc(g.label)}</legend>${extrasFor(g.food).map(x=>`<label class="opt"><input type="checkbox" data-g="${gi}" value="${x.id}" ${g.sel.includes(x.id)?"checked":""}><span>${x.n}</span><b>+${money(x.p)}</b></label>`).join("")}</fieldset>`).join("")}</div>
+  <div class="mfoot"><span>Extras: <b id="mSum">R0.00</b></span><div class="mbtns"><button type="button" class="btn ghost sm" data-skip>${esc(o.skip)}</button><button type="button" class="btn sm" data-ok>${esc(o.ok)}</button></div></div></div>`;
+  const pick=gi=>[...m.querySelectorAll(`input[data-g="${gi}"]:checked`)].map(i=>i.value);
+  const sum=()=>{m.querySelector("#mSum").textContent=money(groups.reduce((t,g,gi)=>t+pick(gi).reduce((s,id)=>s+EX[id].p,0)*g.qty,0))};
+  m.addEventListener("change",sum);
+  m.addEventListener("click",e=>{
+    if(e.target===m)closeExtras();
+    else if(e.target.closest("[data-skip]")){closeExtras();o.onSkip()}
+    else if(e.target.closest("[data-ok]")){const sel=groups.map((g,gi)=>pick(gi));closeExtras();o.onOk(sel)}
+  });
+  document.body.appendChild(m);document.addEventListener("keydown",escClose);sum();m.querySelector("[data-ok]").focus();
+}
+function askExtras(id){
+  const food=FOODS.find(x=>x.id==id);
+  if(!extrasFor(food).length)return add(id);
+  openExtras([{food,label:`${food.n} (${money(food.price)})`,sel:[],qty:1}],
+   {title:"Any extras with that?",sub:"Extra chips, buns, sauces and more. Tick what you want.",skip:"No thanks",ok:"Add to cart",onSkip:()=>add(id),onOk:s=>add(id,s[0])});
+}
+
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-add],[data-q],[data-rest],[data-cat],[data-scroll]");if(!t)return;
-  if(t.dataset.add)add(+t.dataset.add);
-  else if(t.dataset.q)qty(+t.dataset.q,+t.dataset.d);
+  if(t.dataset.add)askExtras(+t.dataset.add);
+  else if(t.dataset.q)qty(t.dataset.q,+t.dataset.d);
   else if(t.dataset.rest!==undefined){f.rest=+t.dataset.rest;if(location.hash=="#menu")renderMenu();else location.hash="menu"}
   else if(t.dataset.cat){f.cat=t.dataset.cat;location.hash="menu";renderMenu()}
   else if(t.dataset.scroll){setTimeout(()=>document.getElementById(t.dataset.scroll).scrollIntoView({behavior:"smooth"}),50)}
@@ -149,8 +180,19 @@ $("#orderForm").onsubmit=e=>{
   document.querySelectorAll("[data-e]").forEach(d=>d.textContent=err[d.dataset.e]||"");
   if(!items().length)return toast("Your cart is empty");
   if(Object.keys(err).length)return;
-  localStorage.setItem("fd_order",JSON.stringify({...v,items:items(),total:total(),id:Date.now().toString().slice(-6),placed:Date.now(),rest:[...new Set(items().map(i=>RESTS.find(r=>r.id==i.r).name))].join(" & ")}));
-  cart={};save();e.target.reset();location.hash="order";
+  const go=()=>{
+    localStorage.setItem("fd_order",JSON.stringify({...v,items:items(),total:total(),id:Date.now().toString().slice(-6),placed:Date.now(),rest:[...new Set(items().map(i=>RESTS.find(r=>r.id==i.r).name))].join(" & ")}));
+    cart={};extrasAsked=false;save();$("#orderForm").reset();location.hash="order";
+  };
+  const lines=items().filter(i=>extrasFor(i).length);
+  if(!extrasAsked&&lines.length){
+    extrasAsked=true;
+    openExtras(lines.map(i=>({food:i,label:`${i.qty} x ${i.n}`,sel:i.ex,qty:i.qty})),
+     {title:"Still want extras?",sub:"Last chance to add extra chips, buns or sauces before we send your order.",skip:"No thanks, place order",ok:"Update & place order",
+      onSkip:go,onOk:sel=>{lines.forEach((l,n)=>setLineExtras(l.key,sel[n]));save();go()}});
+    return;
+  }
+  go();
 };
 addEventListener("hashchange",route);
 renderHome();drawCart();route();
